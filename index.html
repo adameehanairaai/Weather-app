@@ -157,30 +157,26 @@ async function loadWeatherForPlace(item) {
 }
 
 async function searchPlaces(query, limit = 8) {
-  try {
-    const photon = await getJSON(
-      `https://photon.komoot.io/api/?q=${encodeURIComponent(query)}&limit=${limit}`
-    );
-    if (photon.features && photon.features.length > 0) {
-      return photon.features.map(f => {
-        const p = f.properties || {};
-        const [longitude, latitude] = f.geometry.coordinates;
-        return {
-          name: p.name || p.street || p.city || query,
-          admin1: [p.locality || p.district || p.city, p.county, p.state].filter(Boolean).filter((v, i, a) => a.indexOf(v) === i).join(", "),
-          country: p.country || "",
-          latitude,
-          longitude
-        };
-      });
-    }
-  } catch {}
-
-  // Fallback to Open-Meteo Geocoding
-  const geo = await getJSON(
-    `https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(query)}&count=${limit}`
+  const photon = await getJSON(
+    `https://photon.komoot.io/api/?q=${encodeURIComponent(query)}&limit=${limit}`
   );
-  return geo.results || [];
+  if (!photon.features || photon.features.length === 0) {
+    return [];
+  }
+  return photon.features.map(f => {
+    const p = f.properties || {};
+    const [longitude, latitude] = f.geometry.coordinates;
+    return {
+      name: p.name || p.street || p.city || query,
+      admin1: [p.locality || p.district || p.city, p.county, p.state]
+        .filter(Boolean)
+        .filter((v, i, a) => a.indexOf(v) === i)
+        .join(", "),
+      country: p.country || "",
+      latitude,
+      longitude
+    };
+  });
 }
 
 $("city").addEventListener("input", () => {
