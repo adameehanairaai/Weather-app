@@ -156,6 +156,33 @@ async function loadWeatherForPlace(item) {
   }
 }
 
+async function searchPlaces(query, limit = 8) {
+  try {
+    const photon = await getJSON(
+      `https://photon.komoot.io/api/?q=${encodeURIComponent(query)}&limit=${limit}`
+    );
+    if (photon.features && photon.features.length > 0) {
+      return photon.features.map(f => {
+        const p = f.properties || {};
+        const [longitude, latitude] = f.geometry.coordinates;
+        return {
+          name: p.name || p.street || p.city || query,
+          admin1: [p.locality || p.district || p.city, p.county, p.state].filter(Boolean).filter((v, i, a) => a.indexOf(v) === i).join(", "),
+          country: p.country || "",
+          latitude,
+          longitude
+        };
+      });
+    }
+  } catch {}
+
+  // Fallback to Open-Meteo Geocoding
+  const geo = await getJSON(
+    `https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(query)}&count=${limit}`
+  );
+  return geo.results || [];
+}
+
 $("city").addEventListener("input", () => {
   clearTimeout(debounceTimer);
   const query = $("city").value.trim();
@@ -166,17 +193,15 @@ $("city").addEventListener("input", () => {
 
   debounceTimer = setTimeout(async () => {
     try {
-      const geo = await getJSON(
-        `https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(query)}&count=6`
-      );
+      const results = await searchPlaces(query, 8);
       const box = $("suggestions");
       box.innerHTML = "";
-      if (!geo.results || geo.results.length === 0) {
+      if (!results || results.length === 0) {
         hideSuggestions();
         return;
       }
 
-      geo.results.forEach(item => {
+      results.forEach(item => {
         const btn = document.createElement("button");
         btn.type = "button";
         btn.className = "suggestion-item";
@@ -213,13 +238,13 @@ $("form").addEventListener("submit", async event => {
   $("temp").textContent = $("details").textContent = "";
 
   try {
-    const name = encodeURIComponent($("city").value.trim());
-    const geo = await getJSON(`https://geocoding-api.open-meteo.com/v1/search?name=${name}&count=1`);
-    if (!geo.results || geo.results.length === 0) {
+    const query = $("city").value.trim();
+    const results = await searchPlaces(query, 1);
+    if (!results || results.length === 0) {
       $("place").textContent = "City not found. Check the spelling.";
       return;
     }
-    await loadWeatherForPlace(geo.results[0]);
+    await loadWeatherForPlace(results[0]);
   } catch {
     $("place").textContent = "Could not load the weather. Check your internet and try again.";
   }
